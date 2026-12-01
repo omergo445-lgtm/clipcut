@@ -53,6 +53,7 @@ slint = { version = "1.18", default-features = false, features = [
     "backend-default",
     "renderer-software",
     "renderer-skia",
+    "renderer-skia-opengl",
     "accessibility",
     "compat-1-2",
     "system-tray",
