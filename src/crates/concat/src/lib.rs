@@ -701,6 +701,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         editor.set_marker_times(ModelRc::from(models.marker_times.clone()));
         editor.set_marker_names(ModelRc::from(models.marker_names.clone()));
         editor.set_marker_colors(ModelRc::from(models.marker_colors.clone()));
+        editor.set_pro_tools_rows(ModelRc::from(models.pro_tools_rows.clone()));
         app.global::<Keyframes>()
             .set_rows(ModelRc::from(models.key_rows.clone()));
         app.global::<KeyEditor>()
@@ -1414,6 +1415,37 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_pro_tool(on_window!(|state, action: SharedString| {
         state.run_pro_tool(action.as_str());
     }));
+    editor.on_open_pro_tools(move || {
+        Shell::with(|shell, app| {
+            {
+                let mut state = shell.studio.borrow_mut();
+                if state.pro_tools_open {
+                    state.close_pro_tools_palette();
+                } else {
+                    state.open_pro_tools_palette();
+                }
+            }
+            shell.studio.borrow().publish_pro_tools(&app, &shell.models);
+        });
+    });
+    editor.on_close_pro_tools(move || {
+        Shell::with(|shell, app| {
+            shell.studio.borrow_mut().close_pro_tools_palette();
+            shell.studio.borrow().publish_pro_tools(&app, &shell.models);
+        });
+    });
+    editor.on_pro_tools_query_changed(move |query: SharedString| {
+        Shell::with(|shell, app| {
+            shell.studio.borrow_mut().pro_tools_query = query.to_string();
+            shell.studio.borrow().publish_pro_tools(&app, &shell.models);
+        });
+    });
+    editor.on_pro_tools_category_changed(move |cat: i32| {
+        Shell::with(|shell, app| {
+            shell.studio.borrow_mut().pro_tools_category = cat.clamp(0, 5);
+            shell.studio.borrow().publish_pro_tools(&app, &shell.models);
+        });
+    });
 
     // ── the view ──
     editor.on_key_mark_moved(on_lanes!(|state, from: f32, to: f32| {
@@ -2195,6 +2227,25 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             // same chords mean clip ops on the timeline, so when they bubble
             // out of a TextInput the window would otherwise swallow them
             // (#799). Forward them to the focused field instead.
+            if action == "open-pro-tools" && !typing(&app) {
+                let mut state = shell.studio.borrow_mut();
+                let other_sheet = state.export.open
+                    || state.settings.open
+                    || state.project_sheet.open
+                    || state.relink.open
+                    || state.confirm.is_some()
+                    || state.speech.new_voice.open;
+                if !other_sheet {
+                    handled = true;
+                    if state.pro_tools_open {
+                        state.close_pro_tools_palette();
+                    } else {
+                        state.open_pro_tools_palette();
+                    }
+                    state.publish_pro_tools(&app, &shell.models);
+                    return;
+                }
+            }
             if action != "save" && (typing(&app) || shell.studio.borrow().sheet_open()) {
                 if typing(&app) && text_edit_shortcut(&app, action) {
                     handled = true;
@@ -2701,6 +2752,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_gpu_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::GpuChanged(on)));
+    }));
+    app.on_settings_graphics_engine_changed(on_window!(|state, mode: i32| {
+        state.handle(Msg::Settings(SettingsMsg::GraphicsEngineChanged(mode)));
     }));
     app.on_settings_magnetic_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Settings(SettingsMsg::MagneticChanged(on)));
@@ -3587,13 +3641,15 @@ fn safe_start() -> (Option<concat_host::jobs::Tripwire>, bool) {
         }
         Err(_) => {}
     }
-    if preferences.draws_in_software() && std::env::var_os("CONCAT_GPU").is_none() {
-        // SAFETY: on a desk the process is single-threaded here, as for the
-        // scale above. On Android the activity's glue thread is running, but
-        // it is Java's and reads no environment; Rust's own readers take
-        // the same lock this does. On Android the variable means OpenGL ES
-        // in place of Vulkan (the Skia patch reads it), not the CPU.
-        unsafe { std::env::set_var("CONCAT_GPU", "software") };
+    if std::env::var_os("CONCAT_GPU").is_none() {
+        if preferences.draws_in_software() || preferences.graphics_engine == Some(3) {
+            // SAFETY: single-threaded startup before backend or worker threads start.
+            unsafe { std::env::set_var("CONCAT_GPU", "software") };
+        } else if preferences.graphics_engine == Some(1) {
+            unsafe { std::env::set_var("CONCAT_GPU", "opengl") };
+        } else if preferences.graphics_engine == Some(2) {
+            unsafe { std::env::set_var("CONCAT_GPU", "vulkan") };
+        }
     }
     // Said on every launch it holds, not only the first: the person on
     // the CPU is the one who wants to know why the window is slow.

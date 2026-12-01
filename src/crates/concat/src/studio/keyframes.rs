@@ -2463,6 +2463,39 @@ impl Studio {
             rows.push(rule());
         }
         let audible = clip.kind != model::ClipKind::Image;
+        if clip.kind.is_visual() {
+            rows.push(action(
+                "punch-in-zoom",
+                t("proTools.punchInZoom"),
+                Glyph::Fit,
+                &keymap::label(&self.prefs, "punch-in-zoom"),
+                !locked,
+            ));
+        }
+        if self.clip_has_sound(clip) {
+            rows.push(action(
+                "auto-normalize",
+                t("proTools.autoNormalize"),
+                Glyph::Meter,
+                &keymap::label(&self.prefs, "auto-normalize"),
+                !locked,
+            ));
+        }
+        rows.push(action(
+            "strip-all-fx",
+            t("proTools.stripAllFx"),
+            Glyph::Reset,
+            "",
+            !locked,
+        ));
+        rows.push(action(
+            "open-pro-tools",
+            t("proTools.openPalette"),
+            Glyph::Wand,
+            &keymap::label(&self.prefs, "open-pro-tools"),
+            true,
+        ));
+        rows.push(rule());
         rows.push(check(
             "mute",
             &t("studio.mute"),

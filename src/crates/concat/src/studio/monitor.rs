@@ -300,12 +300,16 @@ impl Studio {
                         } else {
                             studio.request_preview();
                             // Let the arriving preview frame present playhead +
-                            // picture + meters in ONE single GPU redraw. Only
-                            // push a playhead fallback if no frame landed in
-                            // the last 66 ms (e.g. empty timeline gap).
+                            // picture + meters in ONE single GPU redraw. On the
+                            // off-thread OpenGL compositor (or over static still
+                            // images/gaps), advance the playhead smoothly every
+                            // 33 ms so the timeline never stutters or pauses.
+                            let cadence_ms = if studio.host.monitor.has_gpu() { 66 } else { 33 };
                             fallback_publish = studio
                                 .last_frame_presented
-                                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(66));
+                                .is_none_or(|t| {
+                                    t.elapsed() >= std::time::Duration::from_millis(cadence_ms)
+                                });
                             if fallback_publish {
                                 studio.tick_meters_synced(&app);
                                 studio.last_frame_presented = Some(std::time::Instant::now());

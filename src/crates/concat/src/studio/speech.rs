@@ -267,5 +267,6 @@ impl Studio {
             || self.relink.open
             || self.confirm.is_some()
             || self.speech.new_voice.open
+            || self.pro_tools_open
     }
 }

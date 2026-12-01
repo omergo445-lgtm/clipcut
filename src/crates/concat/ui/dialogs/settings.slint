@@ -84,6 +84,8 @@ export struct SettingsData {
     layout-switchable: bool,
     /// the window and the compositor draw on the GPU, not in software
     gpu: bool,
+    /// preferred graphics engine: 0 Auto, 1 OpenGL (Integrated), 2 Vulkan, 3 CPU Software
+    graphics-engine: int,
     /// there is a software rasteriser to draw on instead: Windows, Linux
     gpu-switchable: bool,
     /// the log goes to the system's share sheet, not to a folder shown:
@@ -691,6 +693,7 @@ export component SettingsDialog inherits Sheet {
     callback proxies-changed(on: bool);
     callback remember-layout-changed(on: bool);
     callback gpu-changed(on: bool);
+    callback graphics-engine-changed(mode: int);
     callback magnetic-changed(on: bool);
     callback download-source-changed(index: int);
     callback download-base-edited(text: string);
@@ -1059,6 +1062,23 @@ export component SettingsDialog inherits Sheet {
                 // closes the app. A launch that dies while starting turns
                 // it off by itself. Read when Concat starts. Only where
                 // there is a software rasteriser: WARP, lavapipe.
+                if root.data.gpu-switchable: DialogSection {
+                    ruled: false;
+                    title: I18n.t("settings.graphicsEngine");
+                    hint: I18n.t("settings.graphicsEngineHint");
+
+                    Select {
+                        options: [
+                            I18n.t("settings.graphicsAuto"),
+                            I18n.t("settings.graphicsOpenGl"),
+                            I18n.t("settings.graphicsVulkan"),
+                            I18n.t("settings.graphicsSoftware"),
+                        ];
+                        current: root.data.graphics-engine;
+                        changed(index) => { root.graphics-engine-changed(index); }
+                    }
+                }
+
                 if root.data.gpu-switchable: DialogSection {
                     ruled: false;
                     title: I18n.t("settings.gpu");

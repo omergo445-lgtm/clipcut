@@ -183,6 +183,42 @@ pub const ACTIONS: &[Action] = &[
     },
     // Creator Pro Tools.
     Action {
+        id: "open-pro-tools",
+        defaults: &["ctrl+k"],
+    },
+    Action {
+        id: "split-all-tracks",
+        defaults: &["ctrl+shift+b"],
+    },
+    Action {
+        id: "ripple-trim-head",
+        defaults: &["shift+q"],
+    },
+    Action {
+        id: "ripple-trim-tail",
+        defaults: &["shift+w"],
+    },
+    Action {
+        id: "select-backward",
+        defaults: &["shift+a"],
+    },
+    Action {
+        id: "duplicate-append",
+        defaults: &["ctrl+shift+d"],
+    },
+    Action {
+        id: "punch-in-zoom",
+        defaults: &["alt+z"],
+    },
+    Action {
+        id: "auto-normalize",
+        defaults: &["ctrl+shift+n"],
+    },
+    Action {
+        id: "solo-track",
+        defaults: &["ctrl+shift+s"],
+    },
+    Action {
         id: "marker-toggle",
         defaults: &["shift+m"],
     },
@@ -272,6 +308,15 @@ pub fn name(id: &str) -> String {
         "step-forward" => i18n::t("shortcuts.stepForward"),
         "prev-edit" => i18n::t("shortcuts.prevEdit"),
         "next-edit" => i18n::t("shortcuts.nextEdit"),
+        "open-pro-tools" => i18n::t("proTools.openPalette"),
+        "split-all-tracks" => i18n::t("proTools.splitAllTracks"),
+        "ripple-trim-head" => i18n::t("proTools.rippleTrimHead"),
+        "ripple-trim-tail" => i18n::t("proTools.rippleTrimTail"),
+        "select-backward" => i18n::t("proTools.selectTrackBackward"),
+        "duplicate-append" => i18n::t("proTools.duplicateAppend"),
+        "punch-in-zoom" => i18n::t("proTools.punchInZoom"),
+        "auto-normalize" => i18n::t("proTools.autoNormalize"),
+        "solo-track" => i18n::t("proTools.soloTrack"),
         "marker-toggle" => i18n::t("proTools.addRemoveMarker"),
         "marker-prev" => i18n::t("proTools.prevMarker"),
         "marker-next" => i18n::t("proTools.nextMarker"),

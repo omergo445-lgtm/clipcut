@@ -1286,6 +1286,15 @@ pub struct WgpuCompositor {
     planes: Option<(u32, u32, concat_core::frame::Chroma, Vec<wgpu::Texture>)>,
 }
 
+/// Detects boot-clocked NVIDIA Kepler GPUs running under Mesa's experimental
+/// NVK Vulkan driver (`GK10x` / `GK20x`, e.g. GeForce GT 650M), where Vulkan
+/// compositing is ~7x slower than the laptop's integrated Intel OpenGL GPU.
+pub fn is_slow_nvk_kepler(info: &wgpu::AdapterInfo) -> bool {
+    info.backend == wgpu::Backend::Vulkan
+        && info.driver.contains("NVK")
+        && (info.name.contains("GK10") || info.name.contains("GK20"))
+}
+
 impl WgpuCompositor {
     /// Builds a compositor on a device of its own, or `None` when the
     /// machine has nothing usable.
@@ -1346,12 +1355,17 @@ impl WgpuCompositor {
         // Nor on a Mac, which has no software adapter either: there a safe
         // start draws the window on Skia's own rasteriser, and the
         // compositor stays on Metal, the one device a Mac has (#600).
-        let safe = std::env::var("CONCAT_GPU")
-            .is_ok_and(|value| value.trim().eq_ignore_ascii_case("software"));
+        let gpu_env = std::env::var("CONCAT_GPU").ok();
+        let safe = gpu_env
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("software"));
+        let prefer_gl = gpu_env
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("opengl"));
         let android = cfg!(target_os = "android");
         let apple = cfg!(target_vendor = "apple");
         let software_only = software_only || (safe && !android && !apple);
-        let own = if android && safe {
+        let own = if prefer_gl || (android && safe) {
             wgpu::Backends::GL
         } else if cfg!(target_vendor = "apple") {
             wgpu::Backends::METAL
@@ -1365,7 +1379,14 @@ impl WgpuCompositor {
         } else {
             &[false, true]
         };
-        [own, wgpu::Backends::all()]
+        let order: Vec<wgpu::Backends> = if cfg!(target_os = "linux") && own == wgpu::Backends::VULKAN {
+            // Try Vulkan first (unless skipped for slow NVK Kepler), then GL
+            // (fast Mesa Crocus Intel OpenGL), then everything else.
+            vec![wgpu::Backends::VULKAN, wgpu::Backends::GL, wgpu::Backends::all()]
+        } else {
+            vec![own, wgpu::Backends::all()]
+        };
+        order
             .into_iter()
             .flat_map(|backends| {
                 choices
@@ -1412,6 +1433,20 @@ impl WgpuCompositor {
                     }
                 };
             let info = adapter.get_info();
+            let forced_vulkan = std::env::var("CONCAT_GPU")
+                .is_ok_and(|value| value.trim().eq_ignore_ascii_case("vulkan"));
+            if !software
+                && !forced_vulkan
+                && backends == wgpu::Backends::VULKAN
+                && is_slow_nvk_kepler(&info)
+            {
+                log::info!(
+                    "compositor: skipping slow NVK Kepler adapter {} ({}) in favor of OpenGL",
+                    info.name,
+                    info.driver
+                );
+                return None;
+            }
             // A GPU's rung that finds only Windows' software renderer - a
             // machine with no driver Concat can use - leaves it to the
             // software rung, which compiles its shaders the way that

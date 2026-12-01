@@ -11,6 +11,7 @@ import {
 } from "inspector/grading.slint";
 import { MediaFilter, MediaItemData, TextPresetData } from "workspace/media-pane.slint";
 import { CaptionsSheetData } from "dialogs/captions.slint";
+import { ProToolRowData } from "dialogs/pro-tools-palette.slint";
 import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { PaneKind } from "workspace/pane-switcher.slint";
 import { MenuItemData } from "primitives/context-menu.slint";
@@ -605,5 +606,13 @@ export global Editor {
     in-out property <bool> has-copied-attributes: false;
     in-out property <string> chapters-clipboard;
     in-out property <int> chapters-clipboard-token;
+    in-out property <bool> pro-tools-open: false;
+    in-out property <string> pro-tools-query;
+    in-out property <int> pro-tools-category: 0;
+    in-out property <[ProToolRowData]> pro-tools-rows;
     callback pro-tool(action: string);
+    callback open-pro-tools();
+    callback close-pro-tools();
+    callback pro-tools-query-changed(query: string);
+    callback pro-tools-category-changed(cat: int);
 }

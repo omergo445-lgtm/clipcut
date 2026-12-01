@@ -202,8 +202,6 @@ export component TimelineTray inherits Rectangle {
     /// The mark over freeze, mirror and rotate: open its menu under the
     /// button at this x, hosted by the pane like the axis menu.
     callback transform-menu-requested(x: length);
-    /// The Pro Tools menu button: opens the Creator Pro Tools menu.
-    callback pro-tools-menu-requested(x: length);
     /// The Clip Color Tag button: opens the 7-color clip tag menu.
     callback tag-menu-requested(x: length);
     callback undo();
@@ -491,22 +489,12 @@ export component TimelineTray inherits Rectangle {
             enabled: root.selected-count > 0;
             clicked => { root.tag-menu-requested(tag-btn.x); }
         }
-        pro-tools := HorizontalLayout {
-            spacing: 0;
-
-            TrayButton {
-                glyph: Glyph.wand;
-                label: I18n.t("proTools.title");
-                icon-size: 16px;
-                clicked => { root.pro-tools-menu-requested(pro-tools.x); }
-            }
-            TrayButton {
-                width: 16px;
-                glyph: Glyph.chevron-down;
-                label: I18n.t("proTools.title");
-                icon-size: 11px;
-                clicked => { root.pro-tools-menu-requested(pro-tools.x); }
-            }
+        TrayButton {
+            glyph: Glyph.wand;
+            label: I18n.t("proTools.openPaletteTip");
+            icon-size: 16px;
+            checked: Editor.pro-tools-open;
+            clicked => { Editor.open-pro-tools(); }
         }
 
         Rectangle { horizontal-stretch: 1; }

@@ -173,6 +173,10 @@ impl Studio {
                 self.media.selected.clear();
                 self.playhead = 0.0;
                 self.loop_playback = false;
+                self.pro_tools_open = false;
+                self.pro_tools_query.clear();
+                self.pro_tools_category = 0;
+                self.solo_saved_mutes = None;
                 self.load_tools_meta();
                 self.handle(crate::panes::Msg::Timeline(
                     crate::panes::timeline::TimelineMsg::Reset,

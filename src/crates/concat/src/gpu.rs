@@ -82,8 +82,21 @@ impl Gpu {
         // driver that draws the whole window as coloured dots (#389, #242),
         // and the way to tell that it is the driver. The window works on
         // WARP; see `is_software`.
-        let software = std::env::var("CONCAT_GPU")
-            .is_ok_and(|value| value.trim().eq_ignore_ascii_case("software"));
+        let gpu_env = std::env::var("CONCAT_GPU").ok();
+        let software = gpu_env
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("software"));
+        let prefer_gl = gpu_env
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("opengl"));
+        let forced_vulkan = gpu_env
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("vulkan"));
+        if prefer_gl {
+            log::info!("gpu: OpenGL mode active; skipping shared Vulkan device");
+            let _ = ADAPTER.set("OpenGL · Integrated GPU".to_owned());
+            return None;
+        }
         if software {
             log::warn!("gpu: the software rasteriser draws the window in place of the GPU");
         }
@@ -96,14 +109,17 @@ impl Gpu {
             log::warn!("gpu: no adapter for the window: {error}; it opens without one")
         })
         .ok()?;
-        // This is not always a GPU. wgpu ranks a CPU adapter last but never
-        // leaves it out, so on a machine whose hardware it will not drive -
-        // its D3D12 backend wants resource binding tier 2, which Intel's
-        // Broadwell-era chips do not have - the adapter that comes back is
-        // WARP, Windows' software rasteriser. The window still opens on it;
-        // see `is_software` and platform.rs for what that changes.
-        // https://github.com/jub0t/Concat/issues/135
         let info = adapter.get_info();
+        if !software && !forced_vulkan && concat_render::gpu::is_slow_nvk_kepler(&info) {
+            log::info!(
+                "gpu: detected slow boot-clocked NVK Kepler ({}) — automatically switching to OpenGL (fast integrated GPU)",
+                adapter_words(&info)
+            );
+            // SAFETY: single-threaded startup before backend or worker threads start.
+            unsafe { std::env::set_var("CONCAT_GPU", "opengl") };
+            let _ = ADAPTER.set("OpenGL · Integrated GPU (auto-switched from NVK Kepler)".to_owned());
+            return None;
+        }
         log::info!("gpu: {}", adapter_words(&info));
         let _ = ADAPTER.set(if info.device_type == wgpu::DeviceType::Cpu {
             format!("{} · {} · software rasteriser", info.name, info.backend)

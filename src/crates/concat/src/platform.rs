@@ -487,11 +487,18 @@ pub fn select_backend(
     // (`Gpu::acquire` comes back empty), and Slint's own choice would be
     // Skia on Metal again - the device that would not open (#600). Skia's
     // own rasteriser draws the window instead, as on WARP.
+    let opengl = std::env::var("CONCAT_GPU")
+        .is_ok_and(|value| value.trim().eq_ignore_ascii_case("opengl"));
     let asked = cfg!(target_vendor = "apple")
         && std::env::var("CONCAT_GPU")
             .is_ok_and(|value| value.trim().eq_ignore_ascii_case("software"));
-    let software = asked || gpu.as_ref().is_some_and(Gpu::is_software);
-    if asked {
+    let software = !opengl && (asked || gpu.as_ref().is_some_and(Gpu::is_software));
+    if opengl {
+        log::info!(
+            "gpu: window using Skia OpenGL; preview and export compositing on off-thread OpenGL GPU"
+        );
+        gpu = None;
+    } else if asked {
         log::warn!(
             "gpu: the window draws on the CPU, as asked at start, and the monitor on a Metal device of its own"
         );
@@ -509,7 +516,7 @@ pub fn select_backend(
         // this function - so nothing reads the environment concurrently.
         unsafe { std::env::set_var("CONCAT_GPU", "software") };
         gpu = None;
-    } else if gpu.is_none() {
+    } else if gpu.is_none() && !opengl {
         log::warn!("gpu: wanted a GPU and found no adapter; the monitor composites on the CPU");
     }
 
@@ -523,6 +530,7 @@ pub fn select_backend(
         ));
     selector = match &gpu {
         Some(gpu) => selector.require_wgpu_30(gpu.configuration()),
+        None if opengl => selector.renderer_name("skia-opengl".into()),
         None if software => selector.renderer_name("skia-software".into()),
         None => {
             // Without a shared device, ask for the platform's own API by

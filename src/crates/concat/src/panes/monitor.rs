@@ -109,6 +109,19 @@ const SCRUB_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 /// the true frame is there by the time anyone looks.
 const SCRUB_REST: std::time::Duration = std::time::Duration::from_millis(120);
 
+/// Signature of a frame guaranteed to stay pixel-identical across time
+/// (empty canvas gap or strictly static Image/Text/Shape clips with no motion,
+/// keyframes, masks, transitions, or video effects).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StaticFrameKey {
+    revision: u64,
+    timeline_id: String,
+    width: u32,
+    height: u32,
+    audition: Option<String>,
+    clip_ids: Vec<String>,
+}
+
 /// The monitor's state.
 #[derive(Default)]
 pub struct MonitorPane {
@@ -139,6 +152,12 @@ pub struct MonitorPane {
     inexact: bool,
     /// An exact frame is out on the [`Lane::Refine`] lane.
     refining: bool,
+    /// Static-frame signature of the currently shown image, so playback and
+    /// scrubbing across still images or empty gaps skip redundant GPU draws.
+    last_static: Option<StaticFrameKey>,
+    /// Static-frame signature of the in-flight request, promoted to
+    /// `last_static` once `show()` succeeds.
+    pending_static: Option<StaticFrameKey>,
     /// Asks for the exact frame once a scrub has rested; see [`SCRUB_REST`].
     rest: slint::Timer,
 }
@@ -241,10 +260,19 @@ impl MonitorPane {
             MonitorMsg::QualityChanged(index) => {
                 let id = studio.project().active_timeline_id.clone();
                 self.quality.insert(id, (index.max(0) as usize).min(2));
+                self.last_static = None;
                 self.request(studio, Lane::Main);
             }
-            MonitorMsg::Opened => self.failed = false,
-            MonitorMsg::Closed => self.image = slint::Image::default(),
+            MonitorMsg::Opened => {
+                self.failed = false;
+                self.last_static = None;
+                self.pending_static = None;
+            }
+            MonitorMsg::Closed => {
+                self.image = slint::Image::default();
+                self.last_static = None;
+                self.pending_static = None;
+            }
         }
     }
 
@@ -285,6 +313,12 @@ impl MonitorPane {
                 // picture is. Playback's proxy frames are left as they
                 // are; the paused frame after them reads the file.
                 self.inexact = !exact || (spec.proxy && !spec.moving);
+                self.last_static = if !self.inexact {
+                    self.pending_static.take()
+                } else {
+                    self.pending_static = None;
+                    None
+                };
             }
             Err(error) => {
                 log::warn!(
@@ -381,9 +415,18 @@ impl MonitorPane {
                 height = ((f64::from(height) * s).round() as u32).max(2) & !1;
             }
         }
+        let static_key = static_frame_key(studio, f64::from(time), width, height);
+        if !refine
+            && self.image.size().width > 0
+            && static_key.is_some()
+            && self.last_static == static_key
+        {
+            return;
+        }
         let Some((clips, settings)) = studio.preview_clips() else {
             return;
         };
+        self.pending_static = static_key;
         let spec = FrameSpec {
             time: f64::from(time),
             width,
@@ -453,6 +496,65 @@ impl MonitorPane {
             },
         );
     }
+}
+
+/// Returns a stable key when the visual output at `time` is guaranteed not to
+/// vary with time (empty gap or strictly static Image/Text/Shape clips without
+/// motion, keyframes, masks, transitions, cutout, or video effects).
+fn static_frame_key(
+    studio: &Studio,
+    time: f64,
+    width: u32,
+    height: u32,
+) -> Option<StaticFrameKey> {
+    if studio.source.is_some() || studio.echo.is_some() || studio.pending_stroke.is_some() {
+        return None;
+    }
+    let project = studio.project();
+    let timeline = studio.timeline();
+    let mut clip_ids = Vec::new();
+    for clip in &timeline.clips {
+        if time < clip.start || time >= clip.start + clip.duration {
+            continue;
+        }
+        let track_visible = timeline
+            .tracks
+            .iter()
+            .find(|t| t.id == clip.track_id)
+            .is_none_or(|t| t.visible);
+        if !track_visible {
+            continue;
+        }
+        match clip.kind {
+            concat_project::model::ClipKind::Audio
+            | concat_project::model::ClipKind::SoundLayer => continue,
+            concat_project::model::ClipKind::Image
+            | concat_project::model::ClipKind::Text
+            | concat_project::model::ClipKind::Shape => {
+                if clip.motion.is_some()
+                    || clip.transition_in.is_some()
+                    || clip.fade_in > 0.0
+                    || clip.fade_out > 0.0
+                    || !clip.keys.is_empty()
+                    || !clip.video_effects.is_empty()
+                    || !clip.masks.is_empty()
+                    || clip.cutout.is_some()
+                {
+                    return None;
+                }
+                clip_ids.push(clip.id.clone());
+            }
+            _ => return None,
+        }
+    }
+    Some(StaticFrameKey {
+        revision: studio.revision,
+        timeline_id: project.active_timeline_id.clone(),
+        width,
+        height,
+        audition: studio.audition.clone(),
+        clip_ids,
+    })
 }
 
 /// The name of the project's file a frame's error is about, when that file

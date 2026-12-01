@@ -854,6 +854,8 @@ pub struct Models {
     pub marker_times: Rc<VecModel<f32>>,
     pub marker_names: Rc<VecModel<SharedString>>,
     pub marker_colors: Rc<VecModel<i32>>,
+    /// Filtered rows for the `Ctrl+K` Quick Command Palette & Pro Tools Hub.
+    pub pro_tools_rows: Rc<VecModel<ProToolRowData>>,
 }
 
 impl Models {
@@ -934,6 +936,7 @@ impl Models {
             marker_times: Rc::new(VecModel::default()),
             marker_names: Rc::new(VecModel::default()),
             marker_colors: Rc::new(VecModel::default()),
+            pro_tools_rows: Rc::new(VecModel::default()),
         }
     }
 }
@@ -1172,10 +1175,10 @@ pub struct Studio {
     /// picture, and nowhere else - the timeline does not have it until the
     /// card is double-clicked or its plus pressed, which lays a filter
     /// layer at the playhead.
-    audition: Option<String>,
+    pub(crate) audition: Option<String>,
     /// Counts every change to the document. What the flattened clip list
     /// below is keyed on, so a frame of an unchanged document reuses it.
-    revision: u64,
+    pub(crate) revision: u64,
     /// The last flattening of the document for the monitor - titles
     /// included - and the revision and output size it was made at. Shared
     /// with the monitor by pointer, so it can keep its plan for as long as
@@ -1363,7 +1366,7 @@ pub struct Studio {
     /// The last smart stroke as the stage drew it, kept on screen from the
     /// release until the model has read what was under it, so the paint
     /// does not vanish before its answer arrives.
-    pending_stroke: Option<(String, f32, bool)>,
+    pub(crate) pending_stroke: Option<(String, f32, bool)>,
     /// Cutouts and smart strokes the app died working on, by their masks'
     /// folder: not started again by themselves, and said once a session.
     tripped_strokes: HashSet<std::path::PathBuf>,
@@ -1375,6 +1378,10 @@ pub struct Studio {
     pub copied_attributes: Option<Clip>,
     pub chapters_clipboard: String,
     pub chapters_clipboard_token: i32,
+    pub pro_tools_open: bool,
+    pub pro_tools_query: String,
+    pub pro_tools_category: i32,
+    pub solo_saved_mutes: Option<Vec<(String, bool)>>,
     /// Last time a decoded playback frame was presented to the window, used to
     /// coalesce playhead + preview frame + VU meters into a single repaint.
     pub last_frame_presented: Option<std::time::Instant>,
@@ -3246,6 +3253,10 @@ impl Studio {
             copied_attributes: None,
             chapters_clipboard: String::new(),
             chapters_clipboard_token: 0,
+            pro_tools_open: false,
+            pro_tools_query: String::new(),
+            pro_tools_category: 0,
+            solo_saved_mutes: None,
             last_frame_presented: None,
             host,
         };

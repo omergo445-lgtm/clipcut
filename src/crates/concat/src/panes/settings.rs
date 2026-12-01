@@ -65,6 +65,8 @@ pub enum SettingsMsg {
     /// The GPU switch: on, the window and the compositor draw on the GPU;
     /// off, in software. Read at the next launch.
     GpuChanged(bool),
+    /// Graphics engine choice: 0 Auto, 1 OpenGL (Integrated), 2 Vulkan, 3 CPU Software.
+    GraphicsEngineChanged(i32),
     /// The magnetic timeline switch; the tray's button is the same fact.
     MagneticChanged(bool),
     DownloadSourceChanged(i32),
@@ -418,10 +420,20 @@ impl SettingsPane {
                     on_off(on)
                 );
                 studio.prefs.software_gpu = !on;
+                studio.prefs.graphics_engine = Some(if on { 0 } else { 3 });
                 studio.prefs.software_after_crash = None;
                 studio.prefs.save(&studio.host.dirs);
                 // Read only at launch: offered as a restart now, which
                 // saves and reopens the project, or later.
+                studio.confirm = Some(crate::studio::Confirm::Restart);
+            }
+            SettingsMsg::GraphicsEngineChanged(mode) => {
+                let mode = mode.clamp(0, 3);
+                log::info!("settings: Graphics engine {mode} · from the next start");
+                studio.prefs.graphics_engine = Some(mode);
+                studio.prefs.software_gpu = mode == 3;
+                studio.prefs.software_after_crash = None;
+                studio.prefs.save(&studio.host.dirs);
                 studio.confirm = Some(crate::studio::Confirm::Restart);
             }
             SettingsMsg::MagneticChanged(on) => {
@@ -1029,6 +1041,11 @@ impl SettingsPane {
             remember_layout: studio.prefs.remembers_layout(),
             layout_switchable: !crate::platform::phone(),
             gpu: !studio.prefs.draws_in_software(),
+            graphics_engine: studio
+                .prefs
+                .graphics_engine
+                .unwrap_or(if studio.prefs.draws_in_software() { 3 } else { 0 })
+                .clamp(0, 3),
             gpu_switchable: cfg!(any(windows, target_os = "linux", target_os = "macos")),
             shares_log: cfg!(target_os = "android"),
             magnetic: studio.prefs.magnetic(),

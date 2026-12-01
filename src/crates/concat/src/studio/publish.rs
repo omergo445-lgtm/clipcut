@@ -57,6 +57,24 @@ impl Studio {
         self.publish_dock(app, models);
     }
 
+    /// Publishes only the `Ctrl+K` Quick Command Palette & Pro Tools Hub state,
+    /// so searching or switching category tabs is instant without rebuilding lanes.
+    pub fn publish_pro_tools(&self, app: &App, models: &Models) {
+        let editor = app.global::<Editor>();
+        if editor.get_pro_tools_open() != self.pro_tools_open {
+            editor.set_pro_tools_open(self.pro_tools_open);
+        }
+        if editor.get_pro_tools_category() != self.pro_tools_category {
+            editor.set_pro_tools_category(self.pro_tools_category);
+        }
+        if editor.get_pro_tools_query().as_str() != self.pro_tools_query.as_str() {
+            editor.set_pro_tools_query(self.pro_tools_query.as_str().into());
+        }
+        if self.pro_tools_open {
+            sync(&models.pro_tools_rows, self.pro_tool_rows());
+        }
+    }
+
     /// The bin's cards and nothing else: what the scrub copies' progress
     /// needs redrawn while they are written, without the lanes and the
     /// rest of the window a whole publish would rebuild twice a second.
@@ -542,6 +560,7 @@ impl Studio {
         editor.set_has_copied_attributes(self.copied_attributes.is_some());
         editor.set_chapters_clipboard(self.chapters_clipboard.as_str().into());
         editor.set_chapters_clipboard_token(self.chapters_clipboard_token);
+        self.publish_pro_tools(app, models);
         editor.set_scroll_left(self.lanes.scroll_left);
         editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
         editor.set_duration_seconds(self.duration());

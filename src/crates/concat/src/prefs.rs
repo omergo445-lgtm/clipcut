@@ -172,6 +172,9 @@ pub struct Preferences {
     /// a GPU that still dies starting puts it back in software by itself.
     #[serde(rename = "drawInSoftware")]
     pub software_gpu: bool,
+    /// Preferred graphics engine (`0 = Auto (Recommended)`, `1 = OpenGL (Fast Integrated)`,
+    /// `2 = Vulkan`, `3 = CPU Software`). Read at launch.
+    pub graphics_engine: Option<i32>,
     /// The build whose launch died while starting, which put the window in
     /// software by itself (see `safe_start`): until another build starts,
     /// or the person turns the GPU back on. A crash that an update fixed -

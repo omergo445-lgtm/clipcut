@@ -50,6 +50,7 @@ import {
     MissingMediaItem,
 } from "dialogs/relink.slint";
 import { ConfirmData, ConfirmDialog } from "dialogs/confirm.slint";
+import { ProToolRowData, ProToolsPalette } from "dialogs/pro-tools-palette.slint";
 import { CaptionsDialog, CaptionsSheetData } from "dialogs/captions.slint";
 import { SpeechDialog, SpeechSheetData } from "dialogs/speech.slint";
 import { NewVoiceData, NewVoiceDialog } from "dialogs/new-voice.slint";
@@ -135,6 +136,7 @@ export {
     PaneKind,
     SeatBox,
     EffectData,
+    ProToolRowData,
     FontSearch,
     CaptionStyles,
     Meters,
@@ -417,6 +419,7 @@ export component App inherits Window {
     callback settings-proxies-changed(on: bool);
     callback settings-remember-layout-changed(on: bool);
     callback settings-gpu-changed(on: bool);
+    callback settings-graphics-engine-changed(mode: int);
     callback settings-magnetic-changed(on: bool);
     callback settings-download-source-changed(index: int);
     callback settings-download-base-edited(text: string);
@@ -675,6 +678,7 @@ export component App inherits Window {
             // finishes the activity, so Back with Export or a sheet open
             // quit the app, a running export with it.
             if (event.text == Key.Escape || event.text == Key.Back) {
+                if (Editor.pro-tools-open) { Editor.close-pro-tools(); return accept; }
                 if (root.confirm.open) { root.confirm-dismissed(); return accept; }
                 if (root.relink.open) { root.relink-dismiss(); return accept; }
                 if (root.new-voice.open) {
@@ -1079,6 +1083,7 @@ export component App inherits Window {
         proxies-changed(on) => { root.settings-proxies-changed(on); }
         remember-layout-changed(on) => { root.settings-remember-layout-changed(on); }
         gpu-changed(on) => { root.settings-gpu-changed(on); }
+        graphics-engine-changed(mode) => { root.settings-graphics-engine-changed(mode); }
         magnetic-changed(on) => { root.settings-magnetic-changed(on); }
         download-source-changed(index) => { root.settings-download-source-changed(index); }
         download-base-edited(text) => { root.settings-download-base-edited(text); }
@@ -1186,6 +1191,23 @@ export component App inherits Window {
         data: root.confirm;
         confirmed => { root.confirm-accepted(); }
         dismissed => { root.confirm-dismissed(); }
+    }
+
+    // Top-level `Ctrl+K` Quick Command Palette & Pro Tools Hub (mounted once
+    // on App rather than duplicated per dock Seat).
+    ProToolsPalette {
+        x: 0;
+        y: root.sheets-top;
+        width: root.width;
+        height: root.height - root.sheets-top;
+        open: Editor.pro-tools-open;
+        query <=> Editor.pro-tools-query;
+        category: Editor.pro-tools-category;
+        rows: Editor.pro-tools-rows;
+        closed => { Editor.close-pro-tools(); }
+        query-changed(text) => { Editor.pro-tools-query-changed(text); }
+        category-changed(cat) => { Editor.pro-tools-category-changed(cat); }
+        run-tool(id) => { Editor.pro-tool(id); }
     }
 
     // Over everything but the tooltips and the menus, the sheets included:
